@@ -330,6 +330,36 @@ def test_manual_selection_is_weekend(df_datetime_daily_idx):
     not run_test_for_class(DateTimeFeatures),
     reason="run test only if softdeps are present and incrementally (if requested)",
 )
+@pytest.mark.parametrize(
+    "manual_selection, should_warn",
+    [
+        (["year", "month_of_year"], False),
+        (["quarter_of_year", "month_of_quarter"], False),
+        (["year", "day_of_month"], True),
+        (["month_of_year", "second_of_minute"], True),
+    ],
+)
+def test_manual_selection_ts_freq_level_warning(manual_selection, should_warn):
+    """Level warning with ts_freq fires only for higher frequency selections.
+
+    Failure case: the check looked up selections in the index of the supported
+    dummies, not in their values, so the warning fired for every selection.
+    """
+    y = load_airline()
+    transformer = DateTimeFeatures(ts_freq="M", manual_selection=manual_selection)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        Xt = transformer.fit_transform(y)
+
+    level_warnings = [x for x in w if "Level of selected dummy" in str(x.message)]
+    assert bool(level_warnings) == should_warn
+    assert Xt.columns.to_list() == manual_selection
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(DateTimeFeatures),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
 def test_transform_panel(df_panel):
     """Test `.transform()` on panel data."""
     transformer = DateTimeFeatures(
