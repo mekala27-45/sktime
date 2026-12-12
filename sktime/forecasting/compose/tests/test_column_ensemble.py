@@ -92,6 +92,40 @@ def test_column_ensemble_multivariate_and_int():
 
 
 @pytest.mark.skipif(
+    not run_test_for_class(ColumnEnsembleForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize(
+    "forecasters",
+    [
+        [("ca", NaiveForecaster(), ["c", "a"]), ("b", NaiveForecaster("mean"), "b")],
+        [("ca", NaiveForecaster(), [2, 0]), ("b", NaiveForecaster("mean"), 1)],
+        [
+            ("c", NaiveForecaster(), "c"),
+            ("b", NaiveForecaster("mean"), "b"),
+            ("a", NaiveForecaster(), "a"),
+        ],
+    ],
+)
+def test_column_ensemble_predict_column_order(forecasters):
+    """Check that predict returns the columns of y in the order seen in fit.
+
+    Failure case: columns were returned in the order of forecasters.
+    """
+    y = pd.DataFrame(
+        {"a": [1.0, 2.0, 3.0, 4.0], "b": [10.0, 20.0, 30.0, 40.0], "c": [7.0] * 4}
+    )
+    fc = ColumnEnsembleForecaster(forecasters)
+    fc.fit(y, fh=[1, 2])
+    y_pred = fc.predict()
+
+    assert list(y_pred.columns) == ["a", "b", "c"]
+    np.testing.assert_allclose(y_pred["a"], [4.0, 4.0])
+    np.testing.assert_allclose(y_pred["b"], [25.0, 25.0])
+    np.testing.assert_allclose(y_pred["c"], [7.0, 7.0])
+
+
+@pytest.mark.skipif(
     not run_test_for_class([ColumnEnsembleForecaster, YfromX])
     and not run_test_module_changed("sktime.transformations.hierarchical.aggregate")
     and not run_test_module_changed("sktime.transformations.hierarchical.reconcile"),

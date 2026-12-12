@@ -256,7 +256,10 @@ class ColumnEnsembleForecaster(_HeterogenousEnsembleForecaster, _ColumnEstimator
         y_pred : pd.Series
             Point predictions
         """
-        return self._by_column("predict", fh=fh, X=X)
+        y_pred = self._by_column("predict", fh=fh, X=X)
+        # concatenation follows the order of forecasters,
+        # restore the column order of y seen in fit
+        return y_pred.loc[:, self.y_columns]
 
     def _predict_quantiles(self, fh=None, X=None, alpha=None):
         """Compute/return prediction quantiles for a forecast.
