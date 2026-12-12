@@ -5,6 +5,8 @@
 __author__ = ["ericjb"]
 __all__ = []
 
+import calendar
+
 import pandas as pd
 import pytest
 from skbase.utils.dependencies import _check_soft_dependencies
@@ -24,9 +26,9 @@ def test_seasonal_dummies():
     y = pd.Series([1, 2, 3, 4], index=date_range)
     transformer = SeasonalDummiesOneHot()
     X = transformer.fit_transform(y=y, X=None)
-    expected_columns = ["Jan", "Feb", "Mar", "Apr"]
+    expected_columns = list(calendar.month_abbr)[1:]
     X_expected = pd.DataFrame(
-        [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+        [[int(i == j) for j in range(12)] for i in range(4)],
         columns=expected_columns,
         index=date_range,
     )
@@ -44,7 +46,10 @@ def test_seasonal_dummies_month_start():
     date_range = pd.date_range(start="2022-01-01", periods=4, freq="MS")
     y = pd.Series([1, 2, 3, 4], index=date_range)
     X = SeasonalDummiesOneHot().fit_transform(y=y, X=None)
-    assert list(X.columns) == ["Feb", "Mar", "Apr"]
+    assert list(X.columns) == list(calendar.month_abbr)[2:]
+    assert (
+        X[["Feb", "Mar", "Apr"]].values == [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    ).all()
 
 
 @pytest.mark.skipif(
@@ -125,3 +130,65 @@ def test_seasonal_dummies_quarter_start(freq):
     assert list(X.columns) == ["Q2", "Q3", "Q4"]
     for quarter in [2, 3, 4]:
         assert (X[f"Q{quarter}"] == (date_range.quarter == quarter)).all()
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([SeasonalDummiesOneHot]),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("drop", [True, False])
+def test_seasonal_dummies_columns_do_not_depend_on_seasons_in_data(drop):
+    """Test that columns are the same for data covering only some seasons.
+
+    Dummies were only made for seasons present in X, so transforming future X
+    for a few months gave fewer columns than at fit, and ``drop`` dropped the first
+    month present rather than January.
+    """
+    index_fit = pd.period_range("2000-01", periods=24, freq="M")
+    index_new = pd.period_range("2002-03", periods=3, freq="M")
+    X_fit = pd.DataFrame({"t": range(24)}, index=index_fit)
+    X_new = pd.DataFrame({"t": range(24, 27)}, index=index_new)
+
+    transformer = SeasonalDummiesOneHot(drop=drop)
+    Xt_fit = transformer.fit_transform(X_fit)
+    Xt_new = transformer.transform(X_new)
+
+    assert list(Xt_new.columns) == list(Xt_fit.columns)
+    months = list(calendar.month_abbr)[1:]
+    expected_dummies = months[1:] if drop else months
+    assert list(Xt_new.columns) == ["t"] + expected_dummies
+    for month_ix, period in zip([3, 4, 5], index_new):
+        row = Xt_new.loc[period, expected_dummies]
+        assert row.sum() == 1
+        assert row[months[month_ix - 1]] == 1
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([SeasonalDummiesOneHot]),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_seasonal_dummies_in_pipeline_predict():
+    """Test seasonal dummies as exogenous features in a forecasting pipeline.
+
+    predict used to fail since the future X had fewer dummy columns than at fit.
+    """
+    from sklearn.linear_model import LinearRegression
+
+    from sktime.forecasting.compose import ForecastingPipeline, YfromX
+
+    index = pd.period_range("2000-01", periods=24, freq="M")
+    y = pd.Series([10.0 * (i % 12) + i for i in range(24)], index=index)
+    X = pd.DataFrame({"t": [float(i) for i in range(24)]}, index=index)
+    X_new = pd.DataFrame(
+        {"t": [24.0, 25.0, 26.0]},
+        index=pd.period_range("2002-01", periods=3, freq="M"),
+    )
+
+    forecaster = ForecastingPipeline(
+        [SeasonalDummiesOneHot(), YfromX(LinearRegression())]
+    )
+    forecaster.fit(y, X=X, fh=[1, 2, 3])
+    y_pred = forecaster.predict(X=X_new)
+
+    pd.testing.assert_index_equal(y_pred.index, X_new.index)
+    assert y_pred.values == pytest.approx([24.0, 35.0, 46.0])

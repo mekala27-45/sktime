@@ -44,6 +44,8 @@ class SeasonalDummiesOneHot(BaseTransformer):
         Can be omitted even in this case if index.freq is available.
     drop : bool, default = True
         Drop the first seasonal dummy? (Should be True if model contains an intercept)
+        One dummy is made for every season of the cycle, whether it occurs in X or
+        not, so the first dummy is the first season of the cycle, e.g., January.
 
     Examples
     --------
@@ -217,6 +219,17 @@ class SeasonalDummiesOneHot(BaseTransformer):
             time_index = period_index.hour
         else:
             raise ValueError(f"Unsupported frequency: {period_index.freqstr}")
+
+        # Create one dummy per season of the cycle, not only per season present in
+        # the data, so the columns do not depend on which seasons X happens to cover
+        all_seasons = {
+            "M": range(1, 13),
+            "Q": range(1, 5),
+            "W": range(1, 54),
+            "D": range(1, 32),
+            "H": range(0, 24),
+        }
+        time_index = pd.Categorical(time_index, categories=all_seasons[freq_code])
 
         # Create dummy variables for the time periods
         dummies = pd.get_dummies(time_index, prefix="", prefix_sep="")
