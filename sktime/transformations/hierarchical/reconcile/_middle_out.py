@@ -159,7 +159,7 @@ class MiddleOutReconciler(_ReconcilerTransformer):
                 "Middle level is the first level of the hierarchy. "
                 "Using Topdown strategy only."
             )
-            self._delegate = self.middle_bottom_reconciler.clone()
+            self._delegate = self._middle_bottom_reconciler.clone()
             self._delegate.fit(X, y)
             return self
 
