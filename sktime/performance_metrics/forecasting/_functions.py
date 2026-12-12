@@ -2620,13 +2620,13 @@ def relative_loss(
     >>> y_pred = np.array([[0, 2], [-1, 2], [8, -5]])
     >>> y_pred_benchmark = y_pred*1.1
     >>> relative_loss(y_true, y_pred, y_pred_benchmark=y_pred_benchmark)  # doctest: +SKIP
-    np.float64(0.8490566037735847)
+    np.float64(0.8297413793103446)
     >>> relative_loss(y_true, y_pred, y_pred_benchmark=y_pred_benchmark, \
     multioutput='raw_values')
     array([0.625     , 1.03448276])
     >>> relative_loss(y_true, y_pred, y_pred_benchmark=y_pred_benchmark, \
     multioutput=[0.3, 0.7])  # doctest: +SKIP
-    np.float64(0.927272727272727)
+    np.float64(0.9116379310344825)
     """  # noqa: E501
     y_pred_benchmark = _get_kwarg(
         "y_pred_benchmark", metric_name="relative_loss", **kwargs
@@ -2636,16 +2636,27 @@ def relative_loss(
     if horizon_weight is not None:
         check_consistent_length(y_true, horizon_weight)
 
+    # compute the ratio per output first, then aggregate across outputs,
+    # so that averaged results are consistent with multioutput="raw_values"
     loss_preds = relative_loss_function(
-        y_true, y_pred, horizon_weight=horizon_weight, multioutput=multioutput
+        y_true, y_pred, horizon_weight=horizon_weight, multioutput="raw_values"
     )
     loss_benchmark = relative_loss_function(
         y_true,
         y_pred_benchmark,
         horizon_weight=horizon_weight,
-        multioutput=multioutput,
+        multioutput="raw_values",
     )
-    loss = np.divide(loss_preds, np.maximum(loss_benchmark, EPS))
+    output_losses = np.divide(loss_preds, np.maximum(loss_benchmark, EPS))
+
+    if isinstance(multioutput, str):
+        if multioutput == "raw_values":
+            return _handle_output(output_losses, multioutput)
+        elif multioutput == "uniform_average":
+            # pass None as weights to np.average: uniform mean
+            multioutput = None
+
+    loss = np.average(output_losses, weights=multioutput)
     return _handle_output(loss, multioutput)
 
 

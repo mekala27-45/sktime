@@ -97,13 +97,13 @@ class RelativeLoss(BaseForecastingErrorMetricFunc):
     >>> y_pred_benchmark = y_pred*1.1
     >>> relative_mae = RelativeLoss()
     >>> relative_mae(y_true, y_pred, y_pred_benchmark=y_pred_benchmark)
-    np.float64(0.8490566037735847)
+    np.float64(0.8297413793103446)
     >>> relative_mae = RelativeLoss(multioutput='raw_values')
     >>> relative_mae(y_true, y_pred, y_pred_benchmark=y_pred_benchmark)
     array([0.625     , 1.03448276])
     >>> relative_mae = RelativeLoss(multioutput=[0.3, 0.7])
     >>> relative_mae(y_true, y_pred, y_pred_benchmark=y_pred_benchmark)
-    np.float64(0.927272727272727)
+    np.float64(0.9116379310344825)
     """
 
     _tags = {

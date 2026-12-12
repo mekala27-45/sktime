@@ -792,3 +792,67 @@ def test_default_evaluate_by_index_with_sample_weight():
 
     by_index = metric.evaluate_by_index(y_true, y_pred, sample_weight=w)
     assert np.allclose(by_index.to_numpy(), expected)
+
+
+@pytest.mark.skipif(
+    not run_test_module_changed(["sktime.performance_metrics"]),
+    reason="Run if performance_metrics module has changed.",
+)
+@pytest.mark.parametrize("loss_name", ["mean_absolute_error", "mean_squared_error"])
+@pytest.mark.parametrize("use_class", [False, True])
+def test_relative_loss_multioutput_averages_per_column_ratios(loss_name, use_class):
+    """Averaged relative loss is the average of the per-column relative losses.
+
+    Columns are on very different scales, so averaging the losses before
+    taking the ratio would give a different result.
+    """
+    from sktime.performance_metrics.forecasting import (
+        RelativeLoss,
+        mean_absolute_error,
+        mean_squared_error,
+        relative_loss,
+    )
+
+    loss_func = {
+        "mean_absolute_error": mean_absolute_error,
+        "mean_squared_error": mean_squared_error,
+    }[loss_name]
+
+    y_true = np.array([[1.0, 100.0], [2.0, 300.0], [3.0, 200.0], [4.0, 400.0]])
+    y_pred = np.array([[1.5, 110.0], [2.5, 280.0], [2.0, 230.0], [4.5, 390.0]])
+    y_pred_benchmark = np.array(
+        [[3.0, 105.0], [3.0, 290.0], [1.0, 210.0], [2.0, 405.0]]
+    )
+
+    def _rel(yt, yp, yb, multioutput):
+        if use_class:
+            metric = RelativeLoss(
+                multioutput=multioutput, relative_loss_function=loss_func
+            )
+            return metric(yt, yp, y_pred_benchmark=yb)
+        return relative_loss(
+            yt,
+            yp,
+            y_pred_benchmark=yb,
+            relative_loss_function=loss_func,
+            multioutput=multioutput,
+        )
+
+    per_column = np.array(
+        [
+            _rel(y_true[:, i], y_pred[:, i], y_pred_benchmark[:, i], "uniform_average")
+            for i in range(y_true.shape[1])
+        ]
+    )
+
+    raw = _rel(y_true, y_pred, y_pred_benchmark, "raw_values")
+    assert np.allclose(raw, per_column)
+
+    uniform = _rel(y_true, y_pred, y_pred_benchmark, "uniform_average")
+    assert np.isscalar(uniform)
+    assert np.allclose(uniform, per_column.mean())
+
+    weights = [0.3, 0.7]
+    weighted = _rel(y_true, y_pred, y_pred_benchmark, weights)
+    assert np.isscalar(weighted)
+    assert np.allclose(weighted, np.average(per_column, weights=weights))
