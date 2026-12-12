@@ -131,3 +131,63 @@ def test_optimal_reconciliation_ols():
     S = _create_summing_matrix_from_index(y.index.droplevel(-1).unique())
     projection = S.T @ diff.droplevel(-1)
     assert np.allclose(projection, 0, atol=1e-10)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([TopdownReconciler, MiddleOutReconciler]),
+    reason="run test only if class has changed and softdeps are present",
+)
+@pytest.mark.parametrize(
+    "method, yt_values, expected",
+    [
+        # forecast proportions: children of the total are (r1, __total) and
+        # (r2, s3), since (r2, __total) is flattened, so both get 12 / (4 + 5)
+        ("td_fcst", [12.0, 4.0, 1.0, 3.0, 5.0], [12 / 9, 36 / 9, 60 / 9]),
+        # shares: (r1, __total) and (r2, s3) get 2/3 and 1/3 of the total,
+        # s1 and s2 get 1/4 and 3/4 of (r1, __total)
+        ("td_share", [12.0, 0.5, 0.2, 0.6, 0.25], [2.0, 6.0, 4.0]),
+    ],
+)
+def test_topdown_reconciler_single_child_node(method, yt_values, expected):
+    """Test TopdownReconciler when a node has a single child.
+
+    The Aggregator flattens the single child node (r2, __total), so the
+    parent of (r2, s3) is the total. Failure case of a KeyError before.
+    """
+    import pandas as pd
+
+    from sktime.forecasting.naive import NaiveForecaster
+
+    t = pd.Period("2020-01", freq="M")
+    y = pd.DataFrame(
+        {"v": [1.0, 2.0, 3.0]},
+        index=pd.MultiIndex.from_tuples(
+            [("r1", "s1", t), ("r1", "s2", t), ("r2", "s3", t)]
+        ),
+    )
+    reconciler = TopdownReconciler(method=method).fit(y)
+
+    yt_idx = pd.MultiIndex.from_tuples(
+        [
+            ("__total", "__total", t),
+            ("r1", "__total", t),
+            ("r1", "s1", t),
+            ("r1", "s2", t),
+            ("r2", "s3", t),
+        ]
+    )
+    yt = pd.DataFrame({"v": yt_values}, index=yt_idx)
+    y_reconc = reconciler.inverse_transform(yt)
+
+    assert y_reconc.index.equals(y.index)
+    np.testing.assert_allclose(y_reconc["v"].to_numpy(), expected)
+
+    # the same hierarchy in a forecasting pipeline
+    for reconc in [
+        TopdownReconciler(method=method),
+        MiddleOutReconciler(
+            middle_level=0, middle_bottom_reconciler=TopdownReconciler(method=method)
+        ),
+    ]:
+        y_pred = (reconc * NaiveForecaster()).fit(y).predict(fh=[1])
+        np.testing.assert_allclose(y_pred["v"].to_numpy(), [1.0, 2.0, 3.0])

@@ -6,7 +6,7 @@ from sktime.transformations.hierarchical.reconcile._base import _ReconcilerTrans
 from sktime.transformations.hierarchical.reconcile._utils import (
     _get_total_level_idxs,
     _loc_series_idxs,
-    _promote_hierarchical_indexes_and_keep_timeindex,
+    _make_promote_to_existing_parent,
     _recursively_propagate_topdown,
 )
 from sktime.transformations.hierarchical.squeeze_hierarchy import (  # noqa: E501
@@ -195,9 +195,8 @@ class TopdownReconciler(_ReconcilerTransformer):
             The transformed data with the ratios.
         """
         X_total, X_not_total = self._split_total_and_non_total(X)
-        idx_map_parents = X_not_total.index.map(
-            _promote_hierarchical_indexes_and_keep_timeindex
-        )
+        promote = _make_promote_to_existing_parent(X.index.droplevel(-1).unique())
+        idx_map_parents = X_not_total.index.map(promote)
         X_parents = X.reindex(idx_map_parents)
         X_parents.index = X_not_total.index
         X_ratios = X.loc[X_not_total.index] / X_parents
@@ -215,11 +214,10 @@ class TopdownReconciler(_ReconcilerTransformer):
         """
         X_total, X_not_total = self._split_total_and_non_total(X)
         idx = X_not_total.index
-        idx_map_parents = idx.map(_promote_hierarchical_indexes_and_keep_timeindex)
+        promote = _make_promote_to_existing_parent(X.index.droplevel(-1).unique())
+        idx_map_parents = idx.map(promote)
 
-        X_parents_bu = X_not_total.groupby(
-            _promote_hierarchical_indexes_and_keep_timeindex
-        ).sum()
+        X_parents_bu = X_not_total.groupby(promote).sum()
         X_parents_bu.index = pd.MultiIndex.from_tuples(X_parents_bu.index.tolist())
         X_parents_bu = X_parents_bu.reindex(idx_map_parents)
         X_parents_bu.index = idx
@@ -244,13 +242,12 @@ class TopdownReconciler(_ReconcilerTransformer):
         X_total, X_not_total = self._split_total_and_non_total(X)
 
         idx = X_not_total.index
-        # Idx that maps each series to its total series.
-        idx_map_parents = idx.map(_promote_hierarchical_indexes_and_keep_timeindex)
+        # Idx that maps each series to its parent series.
+        promote = _make_promote_to_existing_parent(X.index.droplevel(-1).unique())
+        idx_map_parents = idx.map(promote)
 
         # Compute the bottom-up sum for each parent
-        X_children_bu = X_not_total.groupby(
-            _promote_hierarchical_indexes_and_keep_timeindex
-        ).sum()
+        X_children_bu = X_not_total.groupby(promote).sum()
         # We need to unnest the index
         X_children_bu.index = pd.MultiIndex.from_tuples(X_children_bu.index.tolist())
 

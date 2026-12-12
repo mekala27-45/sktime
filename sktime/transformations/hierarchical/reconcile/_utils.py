@@ -9,6 +9,7 @@ __all__ = [
     "_get_index_level_aggregators",
     "_promote_hierarchical_indexes",
     "_promote_hierarchical_indexes_and_keep_timeindex",
+    "_make_promote_to_existing_parent",
     "_recursively_propagate_topdown",
 ]
 
@@ -155,6 +156,40 @@ def _promote_hierarchical_indexes_and_keep_timeindex(idx_tuple: tuple):
     return (*_promote_hierarchical_indexes(idx_tuple[:-1]), idx_tuple[-1])
 
 
+def _make_promote_to_existing_parent(series_idx):
+    """
+    Return a function that maps a series to its closest existing ancestor.
+
+    If single child levels were flattened by ``Aggregator``, the direct
+    parent of a series, as given by ``_promote_hierarchical_indexes``,
+    may not be present. In that case, the returned function keeps
+    promoting until it reaches a series in ``series_idx``, or the total.
+
+    Parameters
+    ----------
+    series_idx : pd.Index
+        The series present in the hierarchy, without the time index level.
+
+    Returns
+    -------
+    promote : callable
+        Function that maps an index tuple, with the time index as last
+        element, to the index tuple of its parent, keeping the time index.
+    """
+    existing = {x if isinstance(x, tuple) else (x,) for x in series_idx}
+
+    def promote(idx_tuple):
+        parent = _promote_hierarchical_indexes(tuple(idx_tuple[:-1]))
+        while parent not in existing:
+            next_parent = _promote_hierarchical_indexes(parent)
+            if next_parent == parent:
+                break
+            parent = next_parent
+        return (*parent, idx_tuple[-1])
+
+    return promote
+
+
 def _recursively_propagate_topdown(X):
     """
     Multiply the ratios from top levels to bottom levels.
@@ -169,9 +204,8 @@ def _recursively_propagate_topdown(X):
     for level in range(0, X.index.nlevels - 1):
         # Filter series at the current level
         # Get the ratio for the level above
-        parent_ratio = _X.loc[
-            X.index.map(_promote_hierarchical_indexes_and_keep_timeindex)
-        ]
+        promote = _make_promote_to_existing_parent(X.index.droplevel(-1).unique())
+        parent_ratio = _X.loc[X.index.map(promote)]
         parent_ratio.index = _X.index
 
         # Apply the ratio to the current level
