@@ -8,7 +8,6 @@ import pandas as pd
 from scipy.special import inv_boxcox
 
 from sktime.forecasting.base import BaseForecaster
-from sktime.forecasting.base._delegate import _DelegatedForecaster
 
 
 class BoxCoxBiasAdjustedForecaster(BaseForecaster):
@@ -84,8 +83,20 @@ class BoxCoxBiasAdjustedForecaster(BaseForecaster):
         self.forecaster = forecaster
         self.lambda_fixed = lambda_fixed
         self.boxcox_transformer_ = None
-        _DelegatedForecaster._set_delegated_tags(self, forecaster)
         super().__init__()
+
+        # clone tags after super().__init__, which resets dynamic tags.
+        # Missing values, mtype, multivariate, fit_is_empty and update tags
+        # are not cloned, since they depend on the Box-Cox step in this class.
+        tags_to_clone = [
+            "requires-fh-in-fit",
+            "capability:exogenous",
+            "capability:insample",
+            "capability:pred_int:insample",
+            "X-y-must-have-same-index",
+            "enforce_index_type",
+        ]
+        self.clone_tags(forecaster, tags_to_clone)
 
     def _get_delegate(self):
         """Return the delegate forecaster."""
