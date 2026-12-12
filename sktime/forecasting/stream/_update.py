@@ -463,7 +463,9 @@ class UpdateEvery(_StreamDataPoolMixin, _DelegatedForecaster):
         #   and replace integers with timedelta quantities before proceeding
         if _is_time_difference(time_since_last_update):
             if isinstance(update_interval, int):
-                index = min(update_interval, len(_y))
+                # the time stamp update_interval steps before cutoff
+                # is at iloc position -(update_interval + 1)
+                index = min(update_interval + 1, len(_y))
                 update_interval = self.cutoff[0] - _y.index[-index]
         # case distinction based on whether the update_interval period has elapsed
         # (None update_interval means infinite update_interval)
