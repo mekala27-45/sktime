@@ -4,6 +4,7 @@
 __all__ = ["TransformedTargetForecaster", "ForecastingPipeline", "ForecastX"]
 
 
+import numpy as np
 import pandas as pd
 
 from sktime.base import _HeterogenousMetaEstimator
@@ -1218,7 +1219,8 @@ class TransformedTargetForecaster(_Pipeline):
         pred_int_transformed = self._get_inverse_transform(
             self.transformers_pre_, pred_int, mode="proba"
         )
-        return pred_int_transformed
+        # a decreasing inverse transform reverses the order of the quantiles
+        return _sort_quantiles(pred_int_transformed)
 
     def _predict_interval(self, fh, X, coverage):
         """Compute/return prediction quantiles for a forecast.
@@ -1260,7 +1262,8 @@ class TransformedTargetForecaster(_Pipeline):
         pred_int_transformed = self._get_inverse_transform(
             self.transformers_pre_, pred_int, mode="proba"
         )
-        return pred_int_transformed
+        # a decreasing inverse transform swaps the lower and upper interval ends
+        return _sort_interval_ends(pred_int_transformed)
 
     def _predict_var(self, fh=None, X=None, cov=False):
         """Forecast variance at future horizon.
@@ -1402,6 +1405,66 @@ class TransformedTargetForecaster(_Pipeline):
             columns=pred_dist.columns,
         )
         return pred_dist
+
+
+def _sort_quantiles(pred_quantiles):
+    """Sort quantile forecasts so that they increase with the quantile level.
+
+    Inverse transforms that are decreasing, e.g., ``1 / x`` or ``-x``, map the
+    ``alpha`` quantile of the transformed series to the ``1 - alpha`` quantile
+    of the original series. Sorting the values per variable and row, in order of
+    ``alpha``, restores the correct assignment. Increasing transforms are left
+    unchanged. Rows with missing values are left unchanged.
+
+    Parameters
+    ----------
+    pred_quantiles : pd.DataFrame
+        quantile forecasts, columns are a MultiIndex of (variable, alpha)
+
+    Returns
+    -------
+    pred_quantiles : pd.DataFrame
+        same as input, with values sorted by alpha per variable and row
+    """
+    pred_quantiles = pred_quantiles.copy()
+    for var in pred_quantiles.columns.get_level_values(0).unique():
+        cols = [col for col in pred_quantiles.columns if col[0] == var]
+        cols = sorted(cols, key=lambda col: col[1])
+        values = pred_quantiles.loc[:, cols].to_numpy(dtype=float)
+        has_nan = np.isnan(values).any(axis=1, keepdims=True)
+        values = np.where(has_nan, values, np.sort(values, axis=1))
+        pred_quantiles.loc[:, cols] = values
+    return pred_quantiles
+
+
+def _sort_interval_ends(pred_int):
+    """Ensure the lower end of each prediction interval is not above the upper end.
+
+    Inverse transforms that are decreasing, e.g., ``1 / x`` or ``-x``, swap the
+    lower and upper ends of the intervals. This swaps them back.
+
+    Parameters
+    ----------
+    pred_int : pd.DataFrame
+        interval forecasts, columns are a MultiIndex of
+        (variable, coverage, "lower" or "upper")
+
+    Returns
+    -------
+    pred_int : pd.DataFrame
+        same as input, with lower and upper ends swapped where lower > upper
+    """
+    pred_int = pred_int.copy()
+    for col in pred_int.columns:
+        if col[-1] != "lower":
+            continue
+        upper_col = col[:-1] + ("upper",)
+        lower = pred_int[col].to_numpy(dtype=float)
+        upper = pred_int[upper_col].to_numpy(dtype=float)
+        swap = lower > upper
+        pred_int[col] = np.where(swap, upper, lower)
+        pred_int[upper_col] = np.where(swap, lower, upper)
+    return pred_int
 
 
 class ForecastX(BaseForecaster):

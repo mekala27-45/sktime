@@ -852,3 +852,47 @@ def test_transformed_target_forecaster_predict_proba_dunder():
     quantiles = dist.quantile([0.1, 0.5, 0.9])
     assert not quantiles.isnull().any().any()
     assert quantiles.shape[0] == fh
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TransformedTargetForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_transformed_target_forecaster_quantiles_decreasing_transform():
+    """Test quantiles and intervals keep their order with a decreasing transform.
+
+    The inverse of a decreasing transform, here ``-x``, maps the ``alpha``
+    quantile of the transformed series to the ``1 - alpha`` quantile of the
+    original series, and swaps lower and upper interval ends.
+    """
+    from sktime.transformations.func_transform import FunctionTransformer
+
+    y = load_airline()
+    fh = [1, 2, 3]
+    alpha = [0.1, 0.25, 0.5, 0.75, 0.9]
+    coverage = [0.5, 0.9]
+
+    negate = FunctionTransformer(func=np.negative, inverse_func=np.negative)
+    pipe = TransformedTargetForecaster(
+        [("negate", negate), ("forecaster", NaiveForecaster(strategy="drift"))]
+    )
+    pipe.fit(y, fh=fh)
+
+    # reference: forecaster fitted on -y, quantiles mapped back by hand
+    inner = NaiveForecaster(strategy="drift").fit(-y, fh=fh)
+    inner_q = inner.predict_quantiles(alpha=alpha)
+    inner_int = inner.predict_interval(coverage=coverage)
+
+    # alpha is symmetric around 0.5, so reversing the columns maps alpha to 1 - alpha
+    pred_q = pipe.predict_quantiles(alpha=alpha)
+    np.testing.assert_allclose(pred_q.to_numpy(), -inner_q.to_numpy()[:, ::-1])
+    assert (np.diff(pred_q.to_numpy(), axis=1) >= 0).all()
+
+    pred_int = pipe.predict_interval(coverage=coverage)
+    var = pred_int.columns.get_level_values(0)[0]
+    for c in coverage:
+        lower = pred_int[(var, c, "lower")].to_numpy()
+        upper = pred_int[(var, c, "upper")].to_numpy()
+        np.testing.assert_allclose(lower, -inner_int[(var, c, "upper")].to_numpy())
+        np.testing.assert_allclose(upper, -inner_int[(var, c, "lower")].to_numpy())
+        assert (lower <= upper).all()
