@@ -102,18 +102,35 @@ class HurstExponentTransformer(BaseTransformer):
         self : object
             Returns self.
         """
+        self.hurst_estimate_, self.confidence_interval_ = self._estimate_hurst(X)
+        return self
+
+    def _estimate_hurst(self, X: pd.Series) -> tuple[float, tuple[float, float]]:
+        """Estimate the Hurst exponent and its confidence interval for X.
+
+        Parameters
+        ----------
+        X : pd.Series
+            The time series data to estimate the Hurst exponent for.
+
+        Returns
+        -------
+        hurst_estimate : float
+            The estimated Hurst exponent of X.
+        confidence_interval : tuple of float
+            Lower and upper bound of the confidence interval for the estimate.
+        """
         if len(X) < 4:  # Minimum length to calculate meaningful statistics
             raise ValueError(
                 f"Time series too short. Length: {len(X)}, minimum required: 4"
             )
 
-        self._effective_lags = self._get_effective_lags(len(X))
+        lags = self._get_effective_lags(len(X))
 
         try:
-            self.hurst_estimate_ = self._hurst_exponent(X)
+            return self._hurst_exponent(X, lags)
         except ValueError as e:
             raise ValueError(f"Failed to calculate Hurst exponent: {str(e)}") from e
-        return self
 
     def _get_effective_lags(self, series_length: int) -> list[int] | range:
         """Get effective lag range based on series length and initial parameters."""
@@ -145,38 +162,40 @@ class HurstExponentTransformer(BaseTransformer):
             A single-row DataFrame containing the Hurst exponent
             and confidence interval.
         """
+        # estimate on the series passed to transform, not on the series seen in fit
+        hurst_estimate, confidence_interval = self._estimate_hurst(X)
         return pd.DataFrame(
             {
-                "hurst_exponent": [self.hurst_estimate_],
-                "confidence_interval_lower": [self.confidence_interval_[0]],
-                "confidence_interval_upper": [self.confidence_interval_[1]],
+                "hurst_exponent": [hurst_estimate],
+                "confidence_interval_lower": [confidence_interval[0]],
+                "confidence_interval_upper": [confidence_interval[1]],
             }
         )
 
-    def _hurst_exponent(self, ts: pd.Series) -> float:
-        """Calculate Hurst exponent for a single time series."""
+    def _hurst_exponent(self, ts: pd.Series, lags) -> tuple[float, tuple]:
+        """Calculate Hurst exponent and confidence interval for one time series."""
         if self.method == "rs":
-            return self._rs_method(ts)
+            return self._rs_method(ts, lags)
         elif self.method == "dfa":
-            return self._dfa_method(ts)
+            return self._dfa_method(ts, lags)
         else:
             raise ValueError("Invalid method. Choose 'rs' or 'dfa'.")
 
-    def _rs_method(self, ts: pd.Series) -> float:
+    def _rs_method(self, ts: pd.Series, lags) -> tuple[float, tuple]:
         """Rescaled range (R/S) method for Hurst exponent calculation."""
-        tau = [self._calculate_rs(ts, lag) for lag in self._effective_lags]
+        tau = [self._calculate_rs(ts, lag) for lag in lags]
         tau = [t for t in tau if np.isfinite(t)]  # Remove any NaN or infinite values
         if not tau:
             raise ValueError("Unable to calculate valid R/S values")
-        return self._fit_hurst(self._effective_lags[: len(tau)], tau)
+        return self._fit_hurst(lags[: len(tau)], tau)
 
-    def _dfa_method(self, ts: pd.Series) -> float:
+    def _dfa_method(self, ts: pd.Series, lags) -> tuple[float, tuple]:
         """Detrended Fluctuation Analysis method for Hurst exponent calculation."""
-        tau = [self._calculate_dfa(ts, lag) for lag in self._effective_lags]
+        tau = [self._calculate_dfa(ts, lag) for lag in lags]
         tau = [t for t in tau if np.isfinite(t)]  # Remove any NaN or infinite values
         if not tau:
             raise ValueError("Unable to calculate valid DFA values")
-        return self._fit_hurst(self._effective_lags[: len(tau)], tau)
+        return self._fit_hurst(lags[: len(tau)], tau)
 
     def _calculate_rs(self, ts: pd.Series, lag: int) -> float:
         """Calculate rescaled range for a given lag."""
@@ -205,8 +224,8 @@ class HurstExponentTransformer(BaseTransformer):
             fluctuations.append(fluctuation)
         return np.mean(fluctuations)
 
-    def _fit_hurst(self, lags: list[int] | range, tau: list[float]) -> float:
-        """Fit Hurst exponent from log-log plot."""
+    def _fit_hurst(self, lags: list[int] | range, tau: list[float]) -> tuple:
+        """Fit Hurst exponent and its confidence interval from log-log plot."""
         log_lags = np.log(lags)
         log_tau = np.log(tau)
 
@@ -214,9 +233,11 @@ class HurstExponentTransformer(BaseTransformer):
             log_lags, log_tau
         )
 
-        self._calculate_confidence_interval(slope, std_err, len(lags))
+        confidence_interval = self._calculate_confidence_interval(
+            slope, std_err, len(lags)
+        )
 
-        return slope
+        return slope, confidence_interval
 
     def _calculate_confidence_interval(self, slope, std_err, n):
         """Calculate confidence interval for the Hurst exponent."""
@@ -224,7 +245,7 @@ class HurstExponentTransformer(BaseTransformer):
         t_value = stats.t.ppf((1 + self.confidence_level) / 2, df)
         margin_of_error = t_value * std_err
 
-        self.confidence_interval_ = (slope - margin_of_error, slope + margin_of_error)
+        return (slope - margin_of_error, slope + margin_of_error)
 
     def plot_log_log(self, ts: pd.Series):
         """Plot the log-log graph used in Hurst exponent calculation."""
