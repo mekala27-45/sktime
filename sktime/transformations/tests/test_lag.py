@@ -84,6 +84,43 @@ def test_lag_fit_transform_out_values(X, index_out, remember_data):
     not run_test_for_class(Lag),
     reason="run test only if softdeps are present and incrementally (if requested)",
 )
+@pytest.mark.parametrize("index_out", index_outs)
+def test_lag_freq_period_index(index_out):
+    """Test that freq works with a PeriodIndex, see the freq parameter docstring.
+
+    Lagging a monthly PeriodIndex by n periods with freq "M" should give the
+    same result as lagging by n without freq, and freq "2M" doubles the lag.
+    """
+    idx = pd.period_range("2000-01", periods=8, freq="M")
+    X = pd.DataFrame({"a": np.arange(8.0), "b": np.arange(8.0) ** 2}, index=idx)
+
+    cases = [
+        (
+            Lag([1, -2], freq="M", index_out=index_out),
+            Lag([1, -2], index_out=index_out),
+        ),
+        (Lag(1, freq="2M", index_out=index_out), Lag(2, index_out=index_out)),
+        (Lag(pd.offsets.MonthEnd(3), index_out=index_out), Lag(3, index_out=index_out)),
+    ]
+    for t_freq, t_int in cases:
+        Xt_freq = t_freq.fit_transform(X)
+        Xt_int = t_int.fit_transform(X)
+        assert isinstance(Xt_freq.index, pd.PeriodIndex)
+        assert Xt_freq.index.equals(Xt_int.index)
+        np.testing.assert_equal(Xt_freq.values, Xt_int.values)
+
+    # fit on the start, transform the rest, so remembered data is used
+    t = Lag(1, freq="M", index_out=index_out).fit(X.iloc[:3])
+    Xt = t.transform(X.iloc[3:])
+    Xt_int = Lag(1, index_out=index_out).fit(X.iloc[:3]).transform(X.iloc[3:])
+    assert Xt.index.equals(Xt_int.index)
+    np.testing.assert_equal(Xt.values, Xt_int.values)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(Lag),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
 @pytest.mark.parametrize("X", X_fixtures)
 @pytest.mark.parametrize("index_out", index_outs)
 @pytest.mark.parametrize("lag", [2, [2, 4], [-1, 0, 5]])

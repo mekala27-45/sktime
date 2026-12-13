@@ -6,6 +6,7 @@ __author__ = ["fkiraly"]
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.frequencies import to_offset
 
 from sktime.transformations.base import BaseTransformer
 from sktime.utils.multiindex import flatten_multiindex
@@ -21,6 +22,18 @@ def _coerce_to_int(obj):
     if isinstance(obj, list):
         return [_coerce_to_int(x) for x in obj]
     return obj
+
+
+def _period_offset(freq):
+    """Coerce a frequency descriptor to an offset that can be added to periods.
+
+    Period aliases like "M" are tried first, since in newer pandas versions
+    they are not valid offset aliases. Falls back to ``to_offset``.
+    """
+    try:
+        return pd.PeriodDtype(freq).freq
+    except (TypeError, ValueError):
+        return to_offset(freq)
 
 
 class Lag(BaseTransformer):
@@ -248,6 +261,12 @@ class Lag(BaseTransformer):
                 Xt = X.copy()
                 Xt.index = X.index + lag
                 X_orig_idx_shifted = X_orig_idx + lag
+            # PeriodIndex.shift does not accept freq, so add the offset directly
+            elif isinstance(X.index, pd.PeriodIndex) and freq is not None:
+                offset = lag * _period_offset(freq)
+                Xt = X.copy()
+                Xt.index = X.index + offset
+                X_orig_idx_shifted = X_orig_idx + offset
             else:
                 if hasattr(X.index, "freq") and X.index.freq is None and freq is None:
                     freq = pd.infer_freq(X.index)
