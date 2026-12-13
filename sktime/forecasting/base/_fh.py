@@ -461,10 +461,17 @@ class ForecastingHorizon:
         return self.to_pandas().to_numpy(**kwargs)
 
     def _coerce_cutoff_to_index(self, cutoff):
-        """Coerces cutoff to pandas index, and updates self.freq with cutoff."""
+        """Coerces cutoff to pandas index, and updates self.freq with cutoff.
+
+        If ``cutoff`` is a ``pd.Index`` with more than one element,
+        only the last element is retained, as documented in the public methods.
+        The full index is still used to infer the frequency.
+        """
         self.freq = cutoff
         if not isinstance(cutoff, pd.Index):
             cutoff = pd.Index([cutoff])
+        elif len(cutoff) > 1:
+            cutoff = cutoff[-1:]
         return cutoff
 
     def to_relative(self, cutoff=None):

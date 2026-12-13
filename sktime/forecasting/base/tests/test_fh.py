@@ -1089,3 +1089,33 @@ def test_timestamp_format_to_absolute():
     fh = ForecastingHorizon([1, 2, 3], freq="D")
     y_pred_idx = fh.to_absolute_index(cutoff)
     assert "12:00:00" in str(y_pred_idx)
+
+
+@pytest.mark.parametrize(
+    "cutoff_index",
+    [
+        pd.period_range("2000-01", periods=3, freq="M"),
+        pd.date_range("2000-01-01", periods=3, freq="D"),
+        pd.Index([10, 11, 12]),
+        pd.RangeIndex(3),
+    ],
+)
+def test_cutoff_index_uses_last_value(cutoff_index):
+    """Test that a pd.Index cutoff uses its last value, as documented.
+
+    Previously, the first value of the index was used in ``to_absolute``,
+    and ``to_relative`` raised an error for an index with more than one element.
+    """
+    last = cutoff_index[-1:]
+
+    fh = ForecastingHorizon([1, 2])
+    expected_abs = ForecastingHorizon([1, 2]).to_absolute_index(last)
+
+    assert_array_equal(fh.to_absolute(cutoff_index).to_pandas(), expected_abs)
+    assert_array_equal(
+        ForecastingHorizon([1, 2]).to_absolute_index(cutoff_index), expected_abs
+    )
+
+    fh_abs = ForecastingHorizon(expected_abs, is_relative=False)
+    assert_array_equal(fh_abs.to_relative(cutoff_index).to_pandas(), [1, 2])
+    assert fh_abs.is_all_out_of_sample(cutoff_index)
