@@ -294,9 +294,14 @@ class NaiveForecaster(_BaseWindowForecaster):
                     )
                 else:
                     # formula for slope
-                    slope = (last_window[-1] - last_window[0]) / (
-                        self.window_length_ - 1
-                    )
+                    # the window can be shorter than window_length_,
+                    # e.g., for in-sample predictions close to the start of y,
+                    # so the slope is computed from the points actually in it
+                    n_window = len(last_window)
+                    if n_window > 1:
+                        slope = (last_window[-1] - last_window[0]) / (n_window - 1)
+                    else:
+                        slope = 0.0
 
                     # get zero-based index by subtracting the minimum
                     fh_idx = fh.to_indexer(self.cutoff)

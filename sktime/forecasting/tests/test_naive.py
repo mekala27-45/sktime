@@ -488,3 +488,38 @@ def test_insample_with_numpy_input():
     forecaster.fit(y)
     y_pred = forecaster.predict(np.arange(0, 10))
     assert len(y_pred) == 10
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(NaiveForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("window_length", [None, 3])
+def test_strategy_drift_insample_matches_refit(window_length):
+    """In-sample drift predictions equal one-step forecasts fitted on the past.
+
+    The window used for an in-sample prediction can be shorter than
+    window_length_, e.g., close to the start of y. The slope must then be
+    computed from the points in that window, not from window_length_.
+    """
+    y = pd.Series([1.0, 5.0, 2.0, 8.0, 3.0, 9.0, 4.0, 12.0])
+    n = len(y)
+
+    f = NaiveForecaster(strategy="drift", window_length=window_length)
+    f.fit(y)
+    # in-sample predictions for time points 2, ..., n - 1
+    y_pred = f.predict(np.arange(-(n - 3), 1))
+
+    expected = []
+    for t in range(2, n):
+        y_past = y.iloc[:t]
+        wl = None if window_length is None else min(window_length, t)
+        f_past = NaiveForecaster(strategy="drift", window_length=wl).fit(y_past)
+        expected.append(f_past.predict(fh=1).iloc[0])
+
+    np.testing.assert_allclose(y_pred.to_numpy(), expected)
+
+    # hand calculation for the expanding window, e.g., at t = 4
+    # last observed value is y[3] = 8, slope is (8 - 1) / 3
+    if window_length is None:
+        np.testing.assert_allclose(y_pred.loc[4], 8.0 + 7.0 / 3.0)
