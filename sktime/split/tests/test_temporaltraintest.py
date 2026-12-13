@@ -154,3 +154,38 @@ def test_temporal_train_test_split_hierarchical():
     # put the last 20 indices of the hierarchical data frame in test
     assert len(y_train.index.get_level_values(-1).unique()) == 9
     assert len(y_test.index.get_level_values(-1).unique()) == 3
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([TemporalTrainTestSplitter, temporal_train_test_split]),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize(
+    "kwargs, expected_train, expected_test",
+    [
+        ({"test_size": 0}, list(range(10)), []),
+        ({"test_size": 0.0}, list(range(10)), []),
+        ({"train_size": 5, "test_size": 0, "anchor": "end"}, [5, 6, 7, 8, 9], []),
+        ({"train_size": 0, "test_size": 2, "anchor": "end"}, [], [8, 9]),
+        ({"train_size": 0.05, "test_size": 0.2, "anchor": "end"}, [], [8, 9]),
+        ({"train_size": 3, "test_size": 2, "anchor": "end"}, [5, 6, 7], [8, 9]),
+        ({"train_size": 0, "test_size": 2, "anchor": "start"}, [], [0, 1]),
+        ({"train_size": 10}, list(range(10)), []),
+    ],
+)
+def test_temporal_train_test_split_zero_size(kwargs, expected_train, expected_test):
+    """Test that a train or test size of zero gives an empty set, for both anchors.
+
+    Failure case: with ``anchor="end"``, a size of zero selected all indices,
+    because ``all_ix[-0:]`` is the full array, not an empty one.
+    """
+    y = pd.Series(np.arange(10.0))
+
+    y_train, y_test = temporal_train_test_split(y, **kwargs)
+    assert list(y_train.index) == expected_train
+    assert list(y_test.index) == expected_test
+
+    splitter = TemporalTrainTestSplitter(**kwargs)
+    train_ix, test_ix = next(splitter.split(y))
+    assert list(train_ix) == expected_train
+    assert list(test_ix) == expected_test
