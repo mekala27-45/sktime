@@ -332,12 +332,13 @@ class ThetaForecaster(ExponentialSmoothing):
         return pred_quantiles
 
     def _update(self, y, X=None, update_params=True):
-        super()._update(y, X, update_params=False)  # use custom update_params routine
-        if update_params:
-            if self.deseasonalize:
-                y = self.deseasonalizer_.transform(self._cur_y)  # use updated y
-            self.initial_level_ = self._fitted_forecaster.params["smoothing_level"]
-            self.trend_ = self._compute_trend(y)
+        if not update_params:
+            super()._update(y, X, update_params=False)
+            return self
+        # refit on the full history seen so far, so that the deseasonalizer,
+        # the SES level and the trend all reflect the new data
+        self._append_fit_data(y, X)
+        self._fit(self._cur_y, X=self._cur_X, fh=self._fh)
         return self
 
     @classmethod

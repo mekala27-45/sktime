@@ -144,3 +144,59 @@ def check_panel_theta_quantiles():
     forecaster.fit(y)
     forecaster.predict(fh=[1, 3])
     forecaster.predict_quantiles(fh=[1, 3], alpha=[0.1, 0.5, 0.9])
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(ThetaForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("deseasonalize", [True, False])
+def test_theta_update_matches_refit(deseasonalize):
+    """Test that update with update_params=True gives the same model as a refit.
+
+    Before the fix, ``update`` did not refit the SES level, and for
+    ``deseasonalize=False`` the trend was computed on the new data only.
+    """
+    y = load_airline()
+    fh = [1, 2, 3]
+
+    f_update = ThetaForecaster(sp=12, deseasonalize=deseasonalize)
+    f_update.fit(y.iloc[:120])
+    f_update.update(y.iloc[120:132], update_params=True)
+    f_update.update(y.iloc[132:], update_params=True)
+
+    f_refit = ThetaForecaster(sp=12, deseasonalize=deseasonalize)
+    f_refit.fit(y)
+
+    assert f_update.cutoff == f_refit.cutoff
+    np.testing.assert_allclose(f_update.trend_, f_refit.trend_)
+    np.testing.assert_allclose(f_update.initial_level_, f_refit.initial_level_)
+    np.testing.assert_allclose(f_update.sigma_, f_refit.sigma_)
+    pd.testing.assert_frame_equal(
+        pd.DataFrame(f_update.predict(fh=fh)), pd.DataFrame(f_refit.predict(fh=fh))
+    )
+    pd.testing.assert_frame_equal(
+        f_update.predict_quantiles(fh=fh, alpha=[0.1, 0.9]),
+        f_refit.predict_quantiles(fh=fh, alpha=[0.1, 0.9]),
+    )
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(ThetaForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_theta_update_params_true_does_not_warn():
+    """Test that update with update_params=True does not raise a warning.
+
+    Before the fix, the warning asked to call update with update_params=True,
+    which was what the user had already done.
+    """
+    import warnings
+
+    y = load_airline()
+    f = ThetaForecaster(deseasonalize=False)
+    f.fit(y.iloc[:120])
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*can not accept new data.*")
+        f.update(y.iloc[120:], update_params=True)
