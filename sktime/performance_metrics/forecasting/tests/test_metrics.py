@@ -792,3 +792,47 @@ def test_default_evaluate_by_index_with_sample_weight():
 
     by_index = metric.evaluate_by_index(y_true, y_pred, sample_weight=w)
     assert np.allclose(by_index.to_numpy(), expected)
+
+
+@pytest.mark.skipif(
+    not run_test_module_changed(["sktime.performance_metrics"]),
+    reason="Run if tested module has changed.",
+)
+@pytest.mark.parametrize("relative_to", ["y_true", "y_pred"])
+def test_mdape_horizon_weight_denominator(relative_to):
+    """Weighted MdAPE must divide by the same values as the unweighted one."""
+    from sktime.performance_metrics.forecasting import (
+        MedianAbsolutePercentageError,
+        median_absolute_percentage_error,
+    )
+
+    y_true = np.array([1.0, 2.0, 4.0, 8.0, 10.0])
+    y_pred = np.array([3.0, 1.0, 5.0, 4.0, 12.0])
+    denom = np.abs(y_true) if relative_to == "y_true" else np.abs(y_pred)
+    errors = np.abs(y_true - y_pred) / denom
+
+    # integer weights with an odd total, so the weighted median is the plain
+    # median of the errors repeated by their weights
+    w = np.array([1, 1, 3, 1, 1])
+    expected = np.median(np.repeat(errors, w))
+    result = median_absolute_percentage_error(
+        y_true, y_pred, horizon_weight=w.astype(float), relative_to=relative_to
+    )
+    assert np.isclose(result, expected)
+
+    metric = MedianAbsolutePercentageError(relative_to=relative_to)
+    result_cls = metric(
+        pd.Series(y_true), pd.Series(y_pred), sample_weight=w.astype(float)
+    )
+    assert np.isclose(result_cls, expected)
+
+    # equal weights must give the unweighted result
+    ones = np.ones(len(y_true))
+    unweighted = median_absolute_percentage_error(
+        y_true, y_pred, relative_to=relative_to
+    )
+    weighted = median_absolute_percentage_error(
+        y_true, y_pred, horizon_weight=ones, relative_to=relative_to
+    )
+    assert np.isclose(unweighted, np.median(errors))
+    assert np.isclose(weighted, np.median(errors))
