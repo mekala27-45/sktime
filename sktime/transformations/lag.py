@@ -52,6 +52,7 @@ class Lag(BaseTransformer):
             time delta offset to shift/lag
             requires time index of transformed data to be time-like (not int)
         str - time rule from pandas.tseries module, e.g., "EOM"
+        None - same as 1, i.e., one period, or one step of ``freq`` if passed
     freq : frequency descriptor of list of frequency descriptors, optional, default=None
         if passed, must be scalar, or list of equal length to ``lags`` parameter
         elements in ``freq`` correspond to elements in lags
@@ -195,10 +196,11 @@ class Lag(BaseTransformer):
         # we need to coerce lags, or shift will break with numpy
         coerced_lags = _coerce_to_int(self._lags)
         for lag, freq in zip(coerced_lags, self._freq):
-            if not isinstance(lag, int):
-                yield 1, lag
-            elif lag is None:
+            # None must be checked first, as it is also not an int
+            if lag is None:
                 yield 1, freq
+            elif not isinstance(lag, int):
+                yield 1, lag
             else:
                 yield lag, freq
 

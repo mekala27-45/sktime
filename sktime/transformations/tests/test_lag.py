@@ -136,3 +136,30 @@ def test_lag_fit_transform_column_names(X, index_out, lags):
 
     elif isinstance(Xt, pd.Series):
         assert Xt.name is None
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(Lag),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("index_out", index_outs)
+def test_lag_none_with_freq(index_out):
+    """Test that a None lag with freq shifts by one step of freq.
+
+    Failure case of a None lag silently ignoring freq, shifting by one period.
+    """
+    X = pd.DataFrame(
+        {"a": [1.0, 2.0, 3.0, 4.0, 5.0]},
+        index=pd.date_range("2020-01-01", periods=5, freq="D"),
+    )
+
+    Xt_none = Lag(lags=None, freq="2D", index_out=index_out).fit_transform(X)
+    Xt_one = Lag(lags=1, freq="2D", index_out=index_out).fit_transform(X)
+    pd.testing.assert_frame_equal(Xt_none, Xt_one)
+
+    # list of lags with one None element and a list of freq
+    Xt_list = Lag(lags=[None, 1], freq=["2D", None], index_out=index_out)
+    Xt_list = Xt_list.fit_transform(X)
+    # with multiple lags, "shift" and "extend" return the union of shifted indices
+    Xt_list_col = Xt_list["lag_12D__a"].reindex(Xt_one.index)
+    pd.testing.assert_series_equal(Xt_list_col, Xt_one["lag_12D__a"])
