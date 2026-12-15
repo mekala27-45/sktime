@@ -33,13 +33,14 @@ def _compute_overlap(
     n_gt_windows = len(gt_indices)
     n_pred_windows = len(pred_indices)
     total_score = 0.0
-    total_gt_points = 0
+    # the weighted denominator covers all ground truth windows, including those
+    # after the last predicted window, which the loop below does not visit
+    total_gt_points = sum(end - start for start, end in gt_indices)
 
     i = j = 0
     while i < n_gt_windows and j < n_pred_windows:
         gt_start, gt_end = gt_indices[i]
         window_length = gt_end - gt_start
-        total_gt_points += window_length
         i += 1
 
         cardinality = 0
