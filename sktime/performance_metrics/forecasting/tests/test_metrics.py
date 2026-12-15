@@ -792,3 +792,36 @@ def test_default_evaluate_by_index_with_sample_weight():
 
     by_index = metric.evaluate_by_index(y_true, y_pred, sample_weight=w)
     assert np.allclose(by_index.to_numpy(), expected)
+
+
+@pytest.mark.skipif(
+    not run_test_module_changed(["sktime.performance_metrics"]),
+    reason="Run if tested module has changed.",
+)
+@pytest.mark.parametrize(
+    "metric_name, aggregate, power",
+    [
+        ("MeanSquaredPercentageError", np.mean, 2),
+        ("MedianAbsolutePercentageError", np.median, 1),
+        ("MedianSquaredPercentageError", np.median, 2),
+    ],
+)
+def test_percentage_metrics_use_eps(metric_name, aggregate, power):
+    """Percentage metrics must clamp the denominator at the ``eps`` parameter.
+
+    Most entries of ``y_true`` are zero, so their denominators are replaced by
+    ``eps``, and the metric must equal the reference computed with that ``eps``.
+    """
+    from sktime.performance_metrics import forecasting
+
+    metric_cls = getattr(forecasting, metric_name)
+
+    y_true = np.array([0.0, 0.0, 0.0, 1.0, 2.0])
+    y_pred = np.array([0.5, 1.0, 2.0, 1.5, 2.0])
+    eps = 1.0
+
+    perc_err = np.abs(y_true - y_pred) / np.maximum(np.abs(y_true), eps)
+    expected = aggregate(perc_err**power)
+
+    metric = metric_cls(eps=eps)
+    assert np.allclose(metric(y_true, y_pred), expected)
