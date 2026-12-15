@@ -156,7 +156,7 @@ class TimeSince(BaseTransformer):
             self.freq_ = None
         elif isinstance(time_index, (pd.DatetimeIndex, pd.PeriodIndex)):
             # Chooses first non None value
-            self.freq_ = time_index.freqstr or self.freq or pd.infer_freq(time_index)
+            self.freq_ = time_index.freqstr or self.freq or _infer_freq(X)
             if self.freq_ is None:
                 raise ValueError("X has no known frequency and none is supplied")
             if (
@@ -345,6 +345,34 @@ def _get_period_diff_as_int(x: pd.PeriodIndex, y: pd.PeriodIndex) -> pd.Index:
 
 def _remove_digits_from_str(x: str) -> str:
     return x.translate({ord(k): None for k in digits})
+
+
+def _infer_freq(X: pd.DataFrame) -> str | None:
+    """Infer the frequency of the time index of X.
+
+    For a single series, the frequency is inferred from its time index.
+    For panel or hierarchical data, the frequency is inferred from the time index
+    of each instance separately, since the pooled time values of several instances
+    are in general not regular. Instances with fewer than three time points are
+    skipped. The inferred frequency is returned only if every other instance has
+    a regular time index and all of them agree on it, otherwise None.
+    """
+    if not isinstance(X.index, pd.MultiIndex):
+        return pd.infer_freq(X.index)
+
+    instance_levels = list(range(X.index.nlevels - 1))
+    freqs = set()
+    for _, X_instance in X.groupby(level=instance_levels, sort=False):
+        instance_index = X_instance.index.get_level_values(-1)
+        if len(instance_index) < 3:
+            continue
+        freq = pd.infer_freq(instance_index)
+        if freq is None:
+            return None
+        freqs.add(freq)
+    if len(freqs) != 1:
+        return None
+    return freqs.pop()
 
 
 def _get_time_index(X: pd.DataFrame) -> pd.PeriodIndex | pd.DatetimeIndex:

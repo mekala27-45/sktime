@@ -306,3 +306,55 @@ def test_fit_transform_datetime_daily_idx_panel_multiple_starts_output(
         index=df_datetime_daily_idx_panel.index,
     )
     assert_frame_equal(Xt, expected)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TimeSince),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("hierarchy_levels", [(2,), (2, 2)])
+def test_fit_transform_panel_infers_freq_per_instance(hierarchy_levels):
+    """Test that freq is inferred per instance for panel and hierarchical data.
+
+    The time values of all instances pooled together are not regular,
+    so the frequency has to be inferred from the time index of each instance.
+    """
+    X_instance = pd.DataFrame(
+        {"y": [1.0, 2.0, 3.0, 4.0]},
+        index=pd.date_range("2000-01-01", periods=4, freq="MS"),
+    )
+    X = pd.concat([X_instance] * hierarchy_levels[-1], keys=["a", "b"])
+    if len(hierarchy_levels) == 2:
+        X = pd.concat([X] * hierarchy_levels[0], keys=["c", "d"])
+    assert X.index.get_level_values(-1).freq is None
+
+    Xt = TimeSince(start=None, to_numeric=True).fit_transform(X)
+    Xt_freq = TimeSince(start=None, to_numeric=True, freq="MS").fit_transform(X)
+
+    n_instances = len(X) // 4
+    expected = pd.DataFrame(
+        data={"time_since_2000-01-01 00:00:00": [0, 1, 2, 3] * n_instances},
+        index=X.index,
+    )
+    assert_frame_equal(Xt, expected)
+    assert_frame_equal(Xt, Xt_freq)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TimeSince),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_fit_panel_instances_with_different_freq_raises():
+    """Test that an error is raised if instances do not share a frequency."""
+    X_daily = pd.DataFrame(
+        {"y": [1.0, 2.0, 3.0]},
+        index=pd.date_range("2000-01-01", periods=3, freq="D"),
+    )
+    X_weekly = pd.DataFrame(
+        {"y": [1.0, 2.0, 3.0]},
+        index=pd.date_range("2000-01-02", periods=3, freq="W"),
+    )
+    X = pd.concat([X_daily, X_weekly], keys=["a", "b"])
+
+    with pytest.raises(ValueError, match="no known frequency"):
+        TimeSince(start=None, to_numeric=True).fit(X)
