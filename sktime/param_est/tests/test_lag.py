@@ -14,8 +14,13 @@ from sktime.param_est.lag import ARLagOrderSelector
     not _check_estimator_deps(ARLagOrderSelector, severity="none"),
     reason="skip test if required soft dependencies not available",
 )
-def test_against_statsmodels():
-    """Compare sktime's ARLagOrderSelector with statsmodels ar_select_order."""
+@pytest.mark.parametrize("glob", [False, True])
+def test_against_statsmodels(glob):
+    """Compare sktime's ARLagOrderSelector with statsmodels ar_select_order.
+
+    Covers both search strategies, ``glob=False`` (sequential)
+    and ``glob=True`` (global), which give different lags on this data.
+    """
     from statsmodels.tsa.ar_model import ar_select_order
 
     y = load_airline()
@@ -23,7 +28,7 @@ def test_against_statsmodels():
         endog=y,
         maxlag=5,
         ic="bic",
-        glob=False,
+        glob=glob,
         trend="c",
         seasonal=False,
     )
@@ -31,7 +36,7 @@ def test_against_statsmodels():
     selector = ARLagOrderSelector(
         maxlag=5,
         ic="bic",
-        glob=False,
+        glob=glob,
         trend="c",
         seasonal=False,
     )
