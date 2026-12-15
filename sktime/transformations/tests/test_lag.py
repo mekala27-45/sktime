@@ -136,3 +136,36 @@ def test_lag_fit_transform_column_names(X, index_out, lags):
 
     elif isinstance(Xt, pd.Series):
         assert Xt.name is None
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(Lag),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize(
+    "lags, freq, expected_names",
+    [
+        (["2D"], None, ["lag_2D__a"]),
+        ([pd.Timedelta(days=2)], None, ["lag_2 days 00:00:00__a"]),
+        ([pd.offsets.Day(2)], None, [f"lag_{pd.offsets.Day(2)}__a"]),
+        ([2], "D", ["lag_2D__a"]),
+        ([12, "2D"], ["D", None], ["lag_12D__a", "lag_2D__a"]),
+    ],
+)
+def test_lag_time_like_column_names(lags, freq, expected_names):
+    """Test column names for time-like and str lags.
+
+    Failure case: the lag was named as one period of the lag, e.g., "lag_12D" for
+    a "2D" lag, so names were wrong and could collide with int lags plus freq.
+    """
+    X = pd.DataFrame(
+        {"a": np.arange(20.0)},
+        index=pd.date_range("2000-01-01", periods=20, freq="D"),
+    )
+    t = Lag(lags=lags, freq=freq, index_out="original")
+    Xt = t.fit_transform(X)
+
+    assert list(Xt.columns) == expected_names
+    # the 2 day lag column holds the value from two days earlier
+    two_day_col = [c for c in expected_names if c != "lag_12D__a"][-1]
+    np.testing.assert_equal(Xt[two_day_col].values[2:], X["a"].values[:-2])

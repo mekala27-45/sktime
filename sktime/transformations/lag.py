@@ -204,8 +204,13 @@ class Lag(BaseTransformer):
 
     def _yield_shift_param_names(self):
         """Yield string representation of (periods, freq) pairs."""
-        for lag, freq in self._yield_shift_params():
-            if freq is None:
+        coerced_lags = _coerce_to_int(self._lags)
+        for raw_lag, (lag, freq) in zip(coerced_lags, self._yield_shift_params()):
+            if raw_lag is not None and not isinstance(raw_lag, int):
+                # time-like or str lags are shifted as one period of the lag,
+                # so the name is the lag itself, e.g., "2D", not "12D"
+                name = str(raw_lag)
+            elif freq is None:
                 name = str(lag)
             elif lag is None:
                 name = str(freq)
