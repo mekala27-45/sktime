@@ -378,7 +378,9 @@ def plot_critical_difference(
 
         if cliques is None:
             # calculate critical difference with Nemenyi
-            cd = qalpha[n_strategies] * np.sqrt(
+            # qalpha[i] is the critical value for i + 1 strategies,
+            # e.g., qalpha[1] is the critical value for two strategies
+            cd = qalpha[n_strategies - 1] * np.sqrt(
                 n_strategies * (n_strategies + 1) / (6 * n_datasets)
             )
 

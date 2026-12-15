@@ -255,6 +255,36 @@ def test_critical_difference_diagram():
     assert fig is not None and ax is not None
 
 
+@pytest.mark.skipif(
+    not _check_soft_dependencies("matplotlib", severity="none"),
+    reason="matplotlib not installed",
+)
+def test_critical_difference_uses_nemenyi_value_for_n_strategies():
+    """Critical difference uses the Nemenyi critical value for k strategies.
+
+    Errors of three strategies on 20 datasets, average ranks 1.35, 2.15, 2.5.
+    With k = 3 the critical difference is 2.343 * sqrt(0.1) = 0.741, so only
+    the second and third strategy form a clique. The critical value for
+    k = 4 would give 0.812, and also join the first and second strategy.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+
+    from sktime.benchmarking.critical_difference import plot_critical_difference
+
+    rows = [[1, 2, 3]] * 13 + [[2, 1, 3]] * 2 + [[2, 3, 1]] * 5
+    scores = np.array(rows, dtype=float)
+
+    fig, ax = plot_critical_difference(
+        scores, ["A", "B", "C"], alpha=0.05, return_fig=True
+    )
+
+    # clique bars are the only lines drawn with linewidth 4
+    clique_bars = [line for line in ax.lines if line.get_linewidth() == 4.0]
+    assert len(clique_bars) == 1
+
+
 # --------------------------------------------------------------------------- #
 # generic construction / statelessness
 # --------------------------------------------------------------------------- #
