@@ -110,3 +110,25 @@ def test_time_bin_aggregate_bin_mid_with_datetime_bins(tz, as_interval_index):
     result = TimeBinAggregate(bins=bins, return_index="bin_mid").fit_transform(X)
 
     pd.testing.assert_index_equal(result.index, index[[1, 3]])
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TimeBinAggregate),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_time_bin_aggregate_keeps_value_at_first_break():
+    """Values at the first break are kept in the first bin, for array-like bins."""
+    X = pd.DataFrame({"y": [100.0, 1.0, 2.0, 3.0, 4.0, 5.0]})
+
+    result = TimeBinAggregate(bins=[0, 3, 6], aggfunc=len).fit_transform(X)
+    assert list(result.iloc[:, 0]) == [4, 2]
+
+    result = TimeBinAggregate(bins=[0, 3, 6]).fit_transform(X)
+    assert list(result.iloc[:, 0]) == [26.5, 4.5]
+
+    index = pd.date_range("2000-01-01", periods=60, freq="D")
+    X = pd.DataFrame({"y": np.ones(60)}, index=index)
+    bins = pd.date_range("2000-01-01", periods=3, freq="MS")
+
+    result = TimeBinAggregate(bins=bins, aggfunc=len).fit_transform(X)
+    assert result.iloc[:, 0].sum() == 60

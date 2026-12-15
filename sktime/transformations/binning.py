@@ -32,7 +32,8 @@ class TimeBinAggregate(BaseTransformer):
     ----------
     bins : 1D array-like or pd.IntervalIndex
         if 1D array-like, is interpreted as breaks of bins
-        breaks of bins defining intervals considered by aggfunc
+        breaks of bins defining intervals considered by aggfunc.
+        Intervals are closed on the right, the first one also on the left.
     aggfunc : callable *1D array-like -> float), optional, default=np.mean
         Function used to aggregate the values in intervals.
         Should have signature 1D -> float and defaults
@@ -150,7 +151,11 @@ class TimeBinAggregate(BaseTransformer):
         transformed version of X
         """
         bins = self.bins
-        idx_cut = pd.cut(X.index, bins=self._bins, include_lowest=True)
+        idx_cut = pd.cut(X.index, bins=self._bins)
+        # if bins are given as breaks, the first bin includes the lowest break.
+        # pd.cut ignores include_lowest for IntervalIndex bins, so this is done here
+        if not isinstance(bins, pd.IntervalIndex):
+            idx_cut[X.index == self._bins.left[0]] = self._bins[0]
         Xt = X.groupby(idx_cut, observed=False).apply(self._aggfunc)
 
         if self.return_index == "range":
