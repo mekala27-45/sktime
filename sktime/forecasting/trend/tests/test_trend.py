@@ -11,7 +11,11 @@ import pytest
 
 from sktime.datasets import load_airline
 from sktime.forecasting.base import ForecastingHorizon
-from sktime.forecasting.trend import PolynomialTrendForecaster, TrendForecaster
+from sktime.forecasting.trend import (
+    CurveFitForecaster,
+    PolynomialTrendForecaster,
+    TrendForecaster,
+)
 from sktime.forecasting.trend._util import _get_X_numpy_int_from_pandas
 from sktime.tests.test_switch import run_test_for_class
 from sktime.utils._testing.forecasting import make_forecasting_problem
@@ -335,3 +339,42 @@ def test_polynomial_trend_predict_interval_long_series():
 
     pred_int = forecaster.predict_interval(fh=fh, coverage=0.9)
     assert np.all(np.isfinite(pred_int.to_numpy()))
+
+
+def _linear_function(x, a, b):
+    return a * x + b
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(CurveFitForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize(
+    "index, t, t_future",
+    [
+        # hourly index: 3 hours divided by 1 hour, both in days, is 2.999...
+        (
+            pd.date_range("2021-02-03 05:00", periods=6, freq="h"),
+            [0, 1, 2, 3, 4, 5],
+            [6, 7, 8],
+        ),
+        # unevenly spaced integer index, the first step is 2
+        (pd.Index([0, 2, 3, 5, 6, 8]), [0, 1, 1.5, 2.5, 3, 4], [4.5, 5, 5.5]),
+    ],
+)
+def test_curve_fit_normalise_index_keeps_index_spacing(index, t, t_future):
+    """Test that normalise_index rescales the index without rounding it.
+
+    t is the time since the first index value, in units of the first step.
+    A series linear in t must be forecast exactly by a linear function.
+    """
+    y = pd.Series(3.0 * np.asarray(t) + 1.0, index=index)
+
+    forecaster = CurveFitForecaster(
+        function=_linear_function, normalise_index=True, origin="first_index"
+    )
+    forecaster.fit(y)
+    y_pred = forecaster.predict(fh=[1, 2, 3])
+
+    expected = 3.0 * np.asarray(t_future) + 1.0
+    np.testing.assert_allclose(y_pred.to_numpy(), expected, rtol=1e-6, atol=1e-6)
