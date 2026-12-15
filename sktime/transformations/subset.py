@@ -6,6 +6,7 @@ __author__ = ["fkiraly"]
 
 import pandas as pd
 
+from sktime.datatypes._utilities import update_data
 from sktime.transformations.base import BaseTransformer
 
 
@@ -14,6 +15,8 @@ class IndexSubset(BaseTransformer):
 
     In transform, subsets ``X`` to the indices in ``y.index``.
     If ``y`` is None, returns ``X`` without subsetting.
+    Indices in ``y.index`` that are not in ``X`` are looked up in the data
+    seen in ``fit`` and ``update``; values in ``X`` take precedence.
     numpy-based ``X`` are interpreted as having a RangeIndex starting at n,
     where n is the number of numpy rows seen so far through ``fit`` and ``update``.
     Non-pandas types are interpreted as having index as after conversion to pandas,
@@ -79,7 +82,9 @@ class IndexSubset(BaseTransformer):
         if y is None:
             return X
 
-        X = self._X
+        # subset the X passed to transform, using data seen in fit and update
+        # only for indices of y that are not in X
+        X = update_data(X=self._X, X_new=X)
 
         index_treatment = self.index_treatment
         ind_X_and_y = X.index.intersection(y.index)

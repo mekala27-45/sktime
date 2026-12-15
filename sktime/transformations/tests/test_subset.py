@@ -30,6 +30,42 @@ def test_indexsubset_indextreatment(index_treatment):
 
 
 @pytest.mark.skipif(
+    not run_test_for_class(IndexSubset),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("index_treatment", ["keep", "remove"])
+def test_indexsubset_uses_data_passed_to_transform(index_treatment):
+    """Test that IndexSubset.transform subsets the X passed to transform.
+
+    Failure case: transform subset only the data seen in fit, so rows of X
+    that were passed to transform but not to fit were dropped or filled with NaN,
+    and values passed to transform were replaced by values seen in fit.
+    """
+    X = pd.DataFrame({"a": [float(i) for i in range(10)]})
+    X_new = X.iloc[5:] * 100
+    y = pd.DataFrame({"b": [0.0] * 4}, index=[6, 7, 8, 9])
+
+    transformer = IndexSubset(index_treatment=index_treatment)
+    transformer.fit(X.iloc[:5])
+    X_subset = transformer.transform(X_new, y=y)
+
+    expected = X_new.loc[[6, 7, 8, 9]]
+    pd.testing.assert_frame_equal(X_subset, expected)
+
+    # values passed to transform take precedence over values seen in fit,
+    # indices of y not in X passed to transform are taken from data seen in fit
+    transformer = IndexSubset(index_treatment=index_treatment)
+    transformer.fit(X.iloc[:8])
+    y_overlap = pd.DataFrame({"b": [0.0] * 5}, index=[3, 6, 7, 8, 9])
+    X_subset = transformer.transform(X_new.iloc[1:], y=y_overlap)
+
+    expected = pd.DataFrame(
+        {"a": [3.0, 600.0, 700.0, 800.0, 900.0]}, index=[3, 6, 7, 8, 9]
+    )
+    pd.testing.assert_frame_equal(X_subset, expected)
+
+
+@pytest.mark.skipif(
     not run_test_for_class(ColumnSelect),
     reason="run test only if softdeps are present and incrementally (if requested)",
 )
