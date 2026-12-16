@@ -1,10 +1,13 @@
 """Tests for conditional transforms using TransformIf."""
 
+import numpy as np
 import pytest
 
+from sktime.param_est.stationarity import StationarityKPSS
 from sktime.tests.test_switch import run_test_for_class, run_test_module_changed
 from sktime.transformations.compose import Id, TransformIf
 from sktime.transformations.detrend import Deseasonalizer
+from sktime.transformations.difference import Differencer
 
 
 @pytest.mark.skipif(
@@ -64,3 +67,35 @@ def test_transformif_evaluate_condition(condition, condition_value, expected):
     trafo.condition_value = condition_value
 
     assert trafo._evaluate_condition() == expected
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([TransformIf]),
+    reason="skip test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("flag,expected", [(np.True_, "if"), (np.False_, "else")])
+def test_transformif_default_param_numpy_bool(flag, expected):
+    """Test that the default param picks up numpy booleans, e.g., np.bool_."""
+    trafo = TransformIf(if_estimator=Id())
+    trafo.if_estimator_ = _DummyFittedEstimator({"score": 3.0, "flag": flag})
+
+    assert trafo._evaluate_condition() == expected
+
+
+@pytest.mark.skipif(
+    not run_test_for_class([TransformIf, StationarityKPSS]),
+    reason="skip test only if softdeps are present and incrementally (if requested)",
+)
+def test_transformif_default_param_kpss():
+    """Test TransformIf with default param on StationarityKPSS, returns np.bool_."""
+    from sktime.datasets import load_airline
+
+    y = load_airline()
+
+    cond_diff = TransformIf(StationarityKPSS(), else_trafo=Differencer())
+    y_hat = cond_diff.fit_transform(y)
+
+    # airline data is not stationary according to KPSS, so else_trafo is used
+    assert cond_diff.condition_ is False
+    assert isinstance(cond_diff.transformer_, Differencer)
+    assert (y_hat.index == y.index).all()
