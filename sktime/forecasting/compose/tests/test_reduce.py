@@ -707,6 +707,40 @@ def test_recursive_reducer_X_not_fit_to_fh():
 
 
 @pytest.mark.skipif(
+    not run_test_module_changed(["sktime.forecasting.compose._reduce"]),
+    reason="run test only if reduce module has changed",
+)
+@pytest.mark.parametrize(
+    "index",
+    [
+        pd.RangeIndex(40),
+        pd.period_range("2000-01", periods=40, freq="M"),
+        pd.date_range("2000-01-01", periods=40, freq="D"),
+    ],
+)
+@pytest.mark.parametrize("X_rows", ["horizon", "longer", "full"])
+def test_recursive_reducer_X_aligned_by_index(index, X_rows):
+    """Test recursive reducer uses the future X rows right after the cutoff.
+
+    X passed to predict may be longer than the horizon, or may also contain
+    the training rows. Future exogenous values must be taken by index after
+    the cutoff, not from the end of X. See #5127.
+    """
+    y = pd.Series(2.0 * np.arange(30) + 1, index=index[:30])
+    X = pd.DataFrame({"x": np.arange(40.0)}, index=index)
+
+    forecaster = make_reduction(
+        LinearRegression(), window_length=3, strategy="recursive"
+    )
+    forecaster.fit(y, X=X.iloc[:30])
+
+    X_pred = {"horizon": X.iloc[30:33], "longer": X.iloc[30:], "full": X}[X_rows]
+    y_pred = forecaster.predict(fh=[1, 2, 3], X=X_pred)
+
+    np.testing.assert_allclose(y_pred.values, [61.0, 63.0, 65.0])
+
+
+@pytest.mark.skipif(
     not run_test_module_changed(["sktime.forecasting.compose._reduce"])
     or not _check_soft_dependencies("skpro", severity="none"),
     reason="run test only if reduce module has changed",

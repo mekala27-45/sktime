@@ -1101,9 +1101,11 @@ class _RecursiveReducer(_Reducer):
             # Fill pre-allocated arrays with available data.
             last[:, 0, :window_length] = y_last
             if X is not None:
-                X_to_use = np.concatenate(
-                    [X_last.T, X.iloc[-(last.shape[2] - window_length) :, :].T], axis=1
-                )
+                # future exogenous rows are the rows of X after the cutoff,
+                # selected by index, since X may also contain past rows
+                # or rows beyond the forecasting horizon
+                X_future = X.loc[X.index > self.cutoff[0]].iloc[:fh_max]
+                X_to_use = np.concatenate([X_last.T, X_future.T], axis=1)
                 if X_to_use.shape[1] < window_length + fh_max:
                     X_to_use = np.pad(
                         X_to_use,
