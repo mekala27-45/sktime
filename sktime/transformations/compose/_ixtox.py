@@ -6,7 +6,11 @@ __author__ = ["fkiraly"]
 __all__ = ["IxToX"]
 
 import pandas as pd
-from pandas.api.types import is_datetime64_any_dtype
+from pandas.api.types import (
+    is_datetime64_any_dtype,
+    is_object_dtype,
+    is_string_dtype,
+)
 
 from sktime.transformations.base import BaseTransformer
 
@@ -119,6 +123,13 @@ class IxToX(BaseTransformer):
         def is_date_like(x):
             return is_datetime64_any_dtype(x) or isinstance(x, pd.PeriodDtype)
 
+        def is_category_like(x):
+            return (
+                is_object_dtype(x)
+                or is_string_dtype(x)
+                or isinstance(x, pd.CategoricalDtype)
+            )
+
         if ix_source == "y" and y is not None:
             X = y
 
@@ -146,6 +157,11 @@ class IxToX(BaseTransformer):
             coerce2 = {d: "float64" for d in cd if is_date_like(cd[d])}
             X_ix_in_df = X_ix_in_df.astype(coerce1)
             X_ix_in_df = X_ix_in_df.astype(coerce2)
+            # object, string, and category levels become integer category codes
+            for col in cd:
+                if is_category_like(cd[col]) and not is_date_like(cd[col]):
+                    codes = X_ix_in_df[col].astype("category").cat.codes
+                    X_ix_in_df[col] = codes.astype("int64")
         else:
             X_ix_in_df = X_ix_in_df.astype(coerce_to_type)
 

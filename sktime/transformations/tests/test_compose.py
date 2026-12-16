@@ -438,3 +438,43 @@ def test_ixtox():
 
     ixtox = IxToX(level=-1)
     assert ixtox.fit_transform(X).columns.tolist() == ["level_2"]
+
+
+@pytest.mark.skipif(
+    not run_test_module_changed("sktime.transformations"),
+    reason="run test only if anything in sktime.transformations module has changed",
+)
+def test_ixtox_auto_coerces_string_levels_to_codes():
+    """Test IxToX coerces string index levels to integer codes by default."""
+    index = pd.MultiIndex.from_product(
+        [["X", "Y"], ["B", "A", "C"], [1, 2]],
+        names=["level_0", "level_1", "level_2"],
+    )
+    X = pd.DataFrame({"a": range(len(index))}, index=index)
+
+    Xt = IxToX(level="__all_but_time").fit_transform(X)
+
+    assert Xt.dtypes.tolist() == ["int64", "int64"]
+    expected_0 = [0] * 6 + [1] * 6
+    expected_1 = [1, 1, 0, 0, 2, 2] * 2
+    assert Xt["level_0"].tolist() == expected_0
+    assert Xt["level_1"].tolist() == expected_1
+
+
+@pytest.mark.skipif(
+    not run_test_module_changed("sktime.transformations"),
+    reason="run test only if anything in sktime.transformations module has changed",
+)
+def test_ixtox_auto_coerces_categorical_level_by_category_order():
+    """Test IxToX uses the category order of a categorical index level."""
+    level_0 = pd.CategoricalIndex(
+        ["lo", "lo", "hi", "hi"], categories=["lo", "hi"], name="level_0"
+    )
+    index = pd.MultiIndex.from_arrays([level_0, [1, 2, 1, 2]])
+    index = index.set_names(["level_0", "time"])
+    X = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0]}, index=index)
+
+    Xt = IxToX(level="level_0").fit_transform(X)
+
+    assert Xt["level_0"].dtype == "int64"
+    assert Xt["level_0"].tolist() == [0, 0, 1, 1]
