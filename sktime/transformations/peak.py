@@ -22,6 +22,7 @@ class PeakTimeFeature(BaseTransformer):
     ts_freq : str, default= None
         Restricts selection of items to those with a frequency lower than
         the frequency of the time series given by ts_freq.
+        If None, no restriction is applied.
         E.g., if daily data is provided and ts_freq = ("D"), it does not make
         sense to derive PeakTimeFeature with higher frequency like hourly features. So,
         the outpul must exclude is_peak_hour and will be is_peak_day, is_peak_week,
@@ -315,6 +316,18 @@ class PeakTimeFeature(BaseTransformer):
 
         return Xt
 
+    def _is_freq_allowed(self, freq_short, datetime_freq):
+        """Check whether features of frequency ``freq_short`` may be generated.
+
+        If ``ts_freq`` is ``None``, no restriction applies.
+        Otherwise, ``ts_freq`` must be at least as fine as ``freq_short``.
+        """
+        if self.ts_freq is None:
+            return True
+        rank = datetime_freq.loc[datetime_freq["frequency"] == freq_short, "rank"]
+        allowed = datetime_freq.loc[datetime_freq["rank"] >= rank.max(), "frequency"]
+        return self.ts_freq in allowed.tolist()
+
     def _extract_peaktime_features(
         self,
         calendar_features,
@@ -373,15 +386,7 @@ class PeakTimeFeature(BaseTransformer):
             if (
                 start_values is not None
                 and end_values is not None
-                and self.ts_freq
-                in datetime_freq.loc[
-                    datetime_freq["rank"]
-                    >= (
-                        datetime_freq.loc[
-                            datetime_freq["frequency"] == freq_short, "rank"
-                        ].max()
-                    )
-                ]["frequency"].tolist()
+                and self._is_freq_allowed(freq_short, datetime_freq)
             ):
                 for i, (start, end) in enumerate(zip(start_values, end_values)):
                     peaktime_data[f"{is_peak_col}_{i + 1}"] = (
@@ -417,15 +422,7 @@ class PeakTimeFeature(BaseTransformer):
             if (
                 start_values is not None
                 and end_values is not None
-                and self.ts_freq
-                in datetime_freq.loc[
-                    datetime_freq["rank"]
-                    >= (
-                        datetime_freq.loc[
-                            datetime_freq["frequency"] == freq_short, "rank"
-                        ].max()
-                    )
-                ]["frequency"].tolist()
+                and self._is_freq_allowed(freq_short, datetime_freq)
             ):
                 for i, (start, end) in enumerate(zip(start_values, end_values)):
                     peaktime_data[f"{is_working_col}_{i + 1}"] = (
