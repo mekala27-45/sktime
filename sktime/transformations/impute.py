@@ -183,6 +183,11 @@ class Imputer(BaseTransformer):
         # implemented here. Some methods don't need to fit, so they are just
         # implemented in _transform
 
+        # replace missing_values with np.nan, as in _transform,
+        # so that fitted statistics such as mean and median ignore them
+        if self.missing_values:
+            X = X.replace(to_replace=self.missing_values, value=np.nan)
+
         index = X.index
         if isinstance(index, pd.MultiIndex):
             X_grouped = X.groupby(level=list(range(index.nlevels - 1)))

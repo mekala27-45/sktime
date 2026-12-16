@@ -3,6 +3,7 @@
 """Unit tests of Imputer functionality."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from sktime.datatypes import get_examples
@@ -129,3 +130,30 @@ def test_imputer_forecaster_y():
 
     transformer.fit(X=X, y=y)
     transformer.transform(X=X, y=y)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(Imputer),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("method, expected", [("mean", 4.0), ("median", 3.0)])
+def test_imputer_missing_values_ignored_in_fit(method, expected):
+    """Test that missing_values are not used to fit mean and median."""
+    s = pd.Series([1.0, -99.0, 3.0, 8.0, -99.0])
+    s_imp = Imputer(method=method, missing_values=-99.0).fit_transform(s)
+
+    np.testing.assert_allclose(s_imp.values, [1.0, expected, 3.0, 8.0, expected])
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(Imputer),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("method", ["mean", "median"])
+def test_imputer_missing_values_ignored_in_fit_multiindex(method):
+    """Test that missing_values are not used to fit mean and median per instance."""
+    index = pd.MultiIndex.from_product([[0, 1], [0, 1, 2]])
+    X = pd.DataFrame({"a": [1.0, -99.0, 3.0, 5.0, -99.0, 7.0]}, index=index)
+    X_imp = Imputer(method=method, missing_values=-99.0).fit_transform(X)
+
+    np.testing.assert_allclose(X_imp["a"].values, [1.0, 2.0, 3.0, 5.0, 6.0, 7.0])
