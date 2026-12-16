@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from sktime.split import ExpandingWindowSplitter, SlidingWindowSplitter
 from sktime.tests.test_switch import run_test_for_class
-from sktime.transformations.summarize import SummaryTransformer
+from sktime.transformations.summarize import SplitterSummarizer, SummaryTransformer
 from sktime.transformations.summarize._window import ALLOWED_SUM_FUNCS
 from sktime.utils._testing.series import _make_series
 
@@ -125,3 +126,54 @@ def test_summarize_no_lossy_setitem():
     transformer = SummaryTransformer()
     transformer.fit(data)
     assert True  # Reaching here means no LossySetitemError was raised
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(SplitterSummarizer),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+def test_splitter_summarizer_default_splitter():
+    """Test SplitterSummarizer with the default splitter, which has empty windows.
+
+    The default splitter uses start_with_window=False, so the first train window
+    is empty. Empty windows should be skipped instead of raising an error.
+    """
+    X = pd.Series([1.0, 2, 4, 7, 11, 16, 22, 29, 37, 46, 50, 52, 60, 61, 70])
+    transformer = SplitterSummarizer(
+        SummaryTransformer(summary_function="mean", quantiles=None)
+    )
+    Xt = transformer.fit_transform(X)
+
+    # one row per non-empty train window, indexed by the window end
+    expected_index = list(range(len(X) - 1))
+    expected = [X.iloc[max(0, i - 9) : i + 1].mean() for i in expected_index]
+    assert list(Xt.index) == expected_index
+    np.testing.assert_allclose(np.asarray(Xt).ravel(), expected)
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(SplitterSummarizer),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize(
+    "splitter",
+    [
+        ExpandingWindowSplitter(initial_window=0, step_length=2),
+        SlidingWindowSplitter(window_length=3, step_length=2, start_with_window=False),
+    ],
+)
+def test_splitter_summarizer_skips_empty_windows(splitter):
+    """Test SplitterSummarizer skips splits with an empty train window."""
+    X = pd.Series([1.0, 2, 4, 7, 11, 16, 22, 29, 37, 46])
+    transformer = SplitterSummarizer(
+        SummaryTransformer(summary_function="mean", quantiles=None),
+        splitter=splitter,
+    )
+    Xt = transformer.fit_transform(X)
+
+    train_windows = [X.iloc[tr] for tr, _ in splitter.split(X) if len(tr) > 0]
+    assert len(Xt) == len(train_windows)
+    assert list(Xt.index) == [w.index[-1] for w in train_windows]
+    np.testing.assert_allclose(
+        np.asarray(Xt).ravel(), [w.mean() for w in train_windows]
+    )

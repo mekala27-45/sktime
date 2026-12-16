@@ -782,8 +782,9 @@ class SplitterSummarizer(BaseTransformer):
     splitter : ``sktime`` splitter inheriting from ``BaseSplitter``, optional
     (default=None)
         splitter used to divide the series.
-        If None, it takes ``ExpandingWindowSplitter`` with ``start_with_window=False``
+        If None, it takes ``SlidingWindowSplitter`` with ``start_with_window=False``
         and otherwise default parameters.
+        Splits where the data to fit or to transform is empty are skipped.
 
     index : str, optional (default="last")
         Determines the indexing approach for the resulting series.
@@ -929,6 +930,9 @@ class SplitterSummarizer(BaseTransformer):
             tf = self.transformer.clone()
             X_fit = split_fit[fit_on_ix]
             X_transform = split_transform[transform_on_ix]
+            # empty windows, e.g., from start_with_window=False, have no summary
+            if len(X_fit) == 0 or len(X_transform) == 0:
+                continue
             transformed_split = tf.fit(X_fit).transform(X_transform)
             transformed_split.index = [X_transform.index[-1]]
             transformed_series.append(transformed_split)
